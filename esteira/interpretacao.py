@@ -12,6 +12,7 @@ from typing import Any, Literal, Protocol
 
 from google.adk.agents import LlmAgent
 from google.adk.agents.readonly_context import ReadonlyContext
+from google.adk.models import BaseLlm
 from google.adk.workflow import RetryConfig
 from google.genai import types
 from pydantic import BaseModel, Field
@@ -483,8 +484,11 @@ def montar_instrucao(catalogo: dict[str, Any]) -> str:
     return INSTRUCAO.format(catalogo="\n".join(linhas))
 
 
-def criar_agente(modelo: str, catalogo: dict[str, Any] | None = None) -> LlmAgent:
-    """O agente `interpretar`. Sem catálogo fixo, lê o catálogo do estado em `CHAVE_CATALOGO`."""
+def criar_agente(modelo: str | BaseLlm, catalogo: dict[str, Any] | None = None) -> LlmAgent:
+    """O agente `interpretar`. Sem catálogo fixo, lê o catálogo do estado em `CHAVE_CATALOGO`.
+
+    `modelo` é o nome do modelo ou, nos testes, um `BaseLlm` falso.
+    """
 
     def instrucao(contexto: ReadonlyContext) -> str:
         atual = catalogo if catalogo is not None else contexto.state.get(CHAVE_CATALOGO)
