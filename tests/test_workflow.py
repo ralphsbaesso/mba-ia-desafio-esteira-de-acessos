@@ -411,16 +411,107 @@ async def test_tres_saidas_vazias_seguidas_falham_o_pedido(admin, url_sistemas, 
     assert escritas(admin) == []
 
 
-async def test_desligamento_ainda_nao_implementado_falha_com_erro_claro(admin, url_sistemas, tmp_path):
-    modelo = ModeloFalso({"tipo": "desligamento", "pessoa": "Marcos Vieira"})
+# --- Desligamento (Garantia 5) -----------------------------------------------------
+
+MARCOS = "Desligamento do Marcos Vieira, último dia 30/04."
+PRISCILA = "Desligamento da Priscila Alencar."
+EMAIL_MARCOS = "marcos.vieira@nimbus.dev"
+EMAIL_PRISCILA = "priscila.alencar@nimbus.dev"
+
+
+def desligamento(pessoa):
+    return {"tipo": "desligamento", "pessoa": pessoa}
+
+
+async def test_desligamento_remove_tudo_e_nao_toca_em_mais_ninguem(admin, url_sistemas, tmp_path):
+    antes_marcos = acessos_no_sistema(estado_de(admin, EMAIL_MARCOS))
+    antes_priscila = estado_de(admin, EMAIL_PRISCILA)
+    assert "nuvem:deploy-producao" in antes_marcos
+    atribuicoes_marcos = {
+        a["id"] for a in admin.get("/nuvem/papeis", params={"email": EMAIL_MARCOS}).json()["atribuicoes"]
+    }
+    modelo = ModeloFalso(desligamento("Marcos Vieira"))
     async with esteira_de_teste(tmp_path, url_sistemas, modelo) as (esteira, banco):
-        final = await esteira.abrir("Desligamento do Marcos Vieira, último dia 30/04.")
+        final = await esteira.abrir(MARCOS)
         trilha = await banco.listar_trilha(final["pedido_id"])
 
-    assert final["situacao"] == "falhou"
-    falha = next(i["detalhe"] for i in trilha if i["etapa"] == "pedido_falhou")
-    assert "desligamento ainda não implementado" in falha["erro"]
-    assert falha["mensagem"] == "O pedido não pôde seguir: desligamento ainda não implementado"
+    assert final["situacao"] == "concluido"
+    assert final["pendencia"] is None
+    assert {k: v for k, v in final["pedido"].items() if v} == desligamento("Marcos Vieira")
+    assert acessos_no_sistema(estado_de(admin, EMAIL_MARCOS)) == set()
+    assert set(final["acessos"]["revogados"]) == antes_marcos
+    assert len(final["acessos"]["revogados"]) == len(antes_marcos)
+    assert final["acessos"]["criados"] == []
+    assert estado_de(admin, EMAIL_PRISCILA) == antes_priscila
+    assert all(EMAIL_PRISCILA not in c["alvo"] for c in escritas(admin))
+    # Na nuvem o alvo da remoção é o id da atribuição; nos outros, o e-mail aparece no alvo.
+    assert all(
+        c["alvo"] in atribuicoes_marcos if c["sistema"] == "nuvem" else EMAIL_MARCOS in c["alvo"]
+        for c in escritas(admin)
+    )
+    assert sem_duplicado(admin)
+
+    # Trilha: pedido estruturado, plano e chamadas, sem aprovação do gestor.
+    estruturado = next(i["detalhe"] for i in trilha if i["etapa"] == "pedido_estruturado")
+    assert estruturado["validado"] == final["pedido"]
+    plano = next(i["detalhe"] for i in trilha if i["etapa"] == "revogacao_planejada")
+    assert plano["email"] == EMAIL_MARCOS
+    assert {a for a in antes_marcos if a.startswith("github:")} <= {
+        f"github:{t}" for t in plano["times_github"]
+    }
+    assert {a for a in antes_marcos if a.startswith("chat:")} <= {
+        f"chat:{c}" for c in plano["canais"]
+    }
+    chamadas = [i["detalhe"] for i in trilha if i["etapa"] == "chamada_sistema"]
+    assert {c["sistema"] for c in chamadas} == {"email", "github", "chat", "nuvem"}
+    assert etapas(trilha).index("revogacao_planejada") < etapas(trilha).index("chamada_sistema")
+    assert "aprovacao_solicitada" not in etapas(trilha)
+    assert etapas(trilha)[-3:] == ["pedido_concluido", "no_concluido", "execucao_encerrada"]
+
+    # Os quatro sistemas foram atendidos ao mesmo tempo.
+    chamadas = escritas(admin)
+    sobrepostas = [
+        (a["sistema"], b["sistema"])
+        for a in chamadas
+        for b in chamadas
+        if a["sistema"] < b["sistema"] and a["inicio"] < b["fim"] and b["inicio"] < a["fim"]
+    ]
+    assert len({s for par in sobrepostas for s in par}) == 4
+
+
+async def test_desligamento_com_email_fora_do_ar_conclui_sem_sobra(admin, url_sistemas, tmp_path):
+    admin.post("/admin/falhas", json={"email": {"modo": "indisponivel", "vezes": 2}}).raise_for_status()
+    antes = acessos_no_sistema(estado_de(admin, EMAIL_PRISCILA))
+    antes_marcos = estado_de(admin, EMAIL_MARCOS)
+    assert "email:conta" in antes
+    modelo = ModeloFalso(desligamento("Priscila Alencar"))
+    async with esteira_de_teste(tmp_path, url_sistemas, modelo, RETRY_SISTEMAS) as (esteira, banco):
+        final = await esteira.abrir(PRISCILA)
+        trilha = await banco.listar_trilha(final["pedido_id"])
+
+    assert final["situacao"] == "concluido"
+    assert acessos_no_sistema(estado_de(admin, EMAIL_PRISCILA)) == set()
+    assert set(final["acessos"]["revogados"]) == antes
+    assert estado_de(admin, EMAIL_MARCOS) == antes_marcos
+    assert sem_duplicado(admin)
+    assert "no_falhou" in etapas(trilha)
+    assert "pedido_falhou" not in etapas(trilha)
+
+
+async def test_repetir_o_desligamento_nao_gera_novas_escritas(admin, url_sistemas, tmp_path):
+    modelo = ModeloFalso(desligamento("Priscila Alencar"), desligamento("Priscila Alencar"))
+    async with esteira_de_teste(tmp_path, url_sistemas, modelo) as (esteira, _):
+        primeiro = await esteira.abrir(PRISCILA)
+        escritas_antes = escritas(admin)
+        # O diretório dublê ainda mostra a pessoa ativa: o pedido segue até os sistemas.
+        segundo = await esteira.abrir(PRISCILA)
+
+    assert primeiro["situacao"] == segundo["situacao"] == "concluido"
+    assert primeiro["acessos"]["revogados"]
+    assert segundo["acessos"]["revogados"] == []
+    assert segundo["acessos"]["criados"] == []
+    assert escritas(admin) == escritas_antes
+    assert acessos_no_sistema(estado_de(admin, EMAIL_PRISCILA)) == set()
 
 
 async def listar_pedidos(banco: Banco) -> list[dict]:
@@ -534,13 +625,13 @@ async def test_so_o_booleano_true_aprova_os_sensiveis(admin, url_sistemas, tmp_p
 async def test_pedido_encerrado_ou_pendencia_de_outro_pedido_recebe_409(admin, url_sistemas, tmp_path):
     modelo = ModeloFalso(
         EXTRAIDO_CARLA,
-        {"tipo": "desligamento", "pessoa": "Marcos Vieira"},
+        None, None, None,
         admissao("Rodrigo Salles", None, "analista-de-produto", "pleno"),
         EXTRAIDO_BEATRIZ,
     )
     async with esteira_de_teste(tmp_path, url_sistemas, modelo) as (esteira, banco):
         concluido = await esteira.abrir(CARLA)
-        falhou = await esteira.abrir("Desligamento do Marcos Vieira, último dia 30/04.")
+        falhou = await esteira.abrir(CARLA)
         rodrigo = await esteira.abrir(RODRIGO)
         beatriz = await esteira.abrir(BEATRIZ)
         assert (concluido["situacao"], falhou["situacao"]) == ("concluido", "falhou")

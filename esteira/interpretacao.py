@@ -459,7 +459,7 @@ INSTRUCAO = """Você lê pedidos de admissão e de desligamento escritos pelo RH
 A entrada é a transcrição da conversa com o RH. Linhas "RH:" foram escritas pelo RH; linhas "Esteira:" são perguntas do sistema e nunca são fonte de valor.
 
 Campos:
-- tipo: "admissao" ou "desligamento"; null se o RH não deixou claro.
+- tipo: "admissao" ou "desligamento"; null se o RH não deixou claro, ou se o texto nega, cancela ou condiciona a ação (exemplo: "cancelar o desligamento do Marcos, ele fica" tem tipo null).
 - pessoa: nome completo da pessoa, como o RH escreveu (ou o e-mail, se o RH informou só o e-mail).
 - time, cargo, nivel: só na admissão; no desligamento ficam null.
 

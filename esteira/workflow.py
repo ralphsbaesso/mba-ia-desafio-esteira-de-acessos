@@ -42,7 +42,13 @@ from esteira.interpretacao import (
     validar,
 )
 from esteira.persistencia import Banco
-from esteira.politica import Acesso, agrupar_por_sistema, calcular_acessos, carregar_politica
+from esteira.politica import (
+    Acesso,
+    agrupar_por_sistema,
+    calcular_acessos,
+    carregar_politica,
+    planejar_revogacao,
+)
 from esteira.sistemas import RETRY_SISTEMAS, ClienteSistemas, SistemaIndisponivel
 from esteira.trilha import PluginDaTrilha
 
@@ -61,6 +67,7 @@ EMAIL = "email"
 GESTOR = "gestor"
 ACESSOS_COMUNS = "acessos_comuns"
 ACESSOS_SENSIVEIS = "acessos_sensiveis"
+PLANO_REVOGACAO = "plano_revogacao"
 SAIDAS_VAZIAS = "saidas_vazias"
 PENDENCIA_ABERTA = "pendencia_aberta"
 
@@ -185,9 +192,6 @@ def montar_workflow(
     async def rota_desconhecida(ctx: Context, node_input: Any) -> dict:
         raise ErroNoWorkflow(f"O nó validar terminou numa rota não prevista: {node_input!r}")
 
-    async def desligamento_nao_implementado(ctx: Context, node_input: Any) -> dict:
-        raise ErroNoWorkflow("desligamento ainda não implementado")
-
     # --- Admissão -------------------------------------------------------------
 
     async def calcular_acessos_no(ctx: Context, node_input: Any) -> dict:
@@ -276,6 +280,37 @@ def montar_workflow(
                 raise resultado
         return {"sistema": "sensiveis", "aprovado": True, "resultados": resultados}
 
+    # --- Desligamento ---------------------------------------------------------
+
+    async def planejar_revogacao_no(ctx: Context, node_input: Any) -> dict:
+        # Garantia 5: o plano sai da política inteira, não do time e do nível
+        # que a pessoa tinha; assim nenhum time ou canal fica de fora.
+        plano = agrupar_por_sistema(planejar_revogacao(politica))
+        ctx.state[PLANO_REVOGACAO] = plano
+        detalhe = {
+            "email": ctx.state[EMAIL],
+            "times_github": plano.get("github", []),
+            "canais": plano.get("chat", []),
+        }
+        await banco.registrar(ctx.session.id, "revogacao_planejada", detalhe)
+        return detalhe
+
+    # Garantia 5: toda remoção usa o e-mail exato que o `validar` trouxe do
+    # diretório, e cada cliente confere o estado real antes de remover.
+    async def revogar_email(ctx: Context, node_input: Any) -> dict:
+        return await sistemas.revogar_email(ctx.session.id, ctx.state[EMAIL])
+
+    async def revogar_github(ctx: Context, node_input: Any) -> dict:
+        times = ctx.state[PLANO_REVOGACAO].get("github", [])
+        return await sistemas.revogar_github(ctx.session.id, ctx.state[EMAIL], times)
+
+    async def revogar_chat(ctx: Context, node_input: Any) -> dict:
+        canais = ctx.state[PLANO_REVOGACAO].get("chat", [])
+        return await sistemas.revogar_chat(ctx.session.id, ctx.state[EMAIL], canais)
+
+    async def revogar_nuvem(ctx: Context, node_input: Any) -> dict:
+        return await sistemas.revogar_nuvem(ctx.session.id, ctx.state[EMAIL])
+
     async def concluir(ctx: Context, node_input: Any) -> dict:
         pedido_id = ctx.session.id
         acessos = (await banco.ler_pedido(pedido_id))["acessos"]
@@ -285,7 +320,8 @@ def montar_workflow(
 
     # --- Grafo ----------------------------------------------------------------
 
-    # Garantia 3: os nós que chamam sistemas repetem com o RetryConfig.
+    # Garantias 3 e 5: os nós que chamam sistemas repetem com o RetryConfig,
+    # então um sistema fora do ar não deixa sobra nem duplica.
     def com_repeticao(funcao: Callable) -> BaseNode:
         return node(funcao, name=funcao.__name__, retry_config=retry_sistemas)
 
@@ -293,6 +329,8 @@ def montar_workflow(
     no_calcular = node(calcular_acessos_no, name="calcular_acessos")
     no_sensiveis = com_repeticao(provisionar_sensiveis)
     juntar_admissao = JoinNode(name="juntar_admissao")
+    no_planejar = node(planejar_revogacao_no, name="planejar_revogacao")
+    juntar_desligamento = JoinNode(name="juntar_desligamento")
     no_concluir = node(concluir, name="concluir")
 
     return Workflow(
@@ -305,7 +343,7 @@ def montar_workflow(
                     "incompleto": perguntar_rh,
                     "repetir": repetir_interpretacao,
                     "admissao": no_calcular,
-                    "desligamento": desligamento_nao_implementado,
+                    "desligamento": no_planejar,
                     DEFAULT_ROUTE: rota_desconhecida,
                 },
             ),
@@ -325,6 +363,18 @@ def montar_workflow(
             ),
             (no_calcular, aprovar_sensiveis, no_sensiveis, juntar_admissao),
             (juntar_admissao, no_concluir),
+            # Sem aprovação do gestor: os quatro ramos revogam em paralelo.
+            (
+                no_planejar,
+                (
+                    com_repeticao(revogar_email),
+                    com_repeticao(revogar_github),
+                    com_repeticao(revogar_chat),
+                    com_repeticao(revogar_nuvem),
+                ),
+                juntar_desligamento,
+            ),
+            (juntar_desligamento, no_concluir),
         ],
     )
 
