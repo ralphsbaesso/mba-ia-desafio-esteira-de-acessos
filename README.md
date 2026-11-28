@@ -276,7 +276,7 @@ uv run python scripts/roteiro_avaliador.py --subir-api
 
 Com `--subir-api`, o script sobe a API, faz o reinício do passo 7 (Ctrl+C e o mesmo comando de novo) e a derruba no fim (log em `var/roteiro-api.log`). Sem a opção, usa a API já no ar; no passo 7, pede para parar a API, espera a porta 8000 ficar livre, pede para subir de novo e espera a API responder. Para no primeiro passo que falha e sai com código diferente de 0. O roteiro gasta cota do Gemini (ver Avisos).
 
-**Estado da validação:** os passos 1 a 6 passaram com o Gemini real; os passos 7 a 11 passaram no roteiro só com um modelo falso no lugar do Gemini, com a API, os sistemas e o diretório reais (os passos 9 e 10 também passaram com o Gemini real, testados no workflow, fora do roteiro). Detalhes em [docs/pontos-em-aberto.md](docs/pontos-em-aberto.md).
+**Estado da validação:** os passos 1 a 11 passaram numa execução única do roteiro com o Gemini real (`gemini-2.5-flash`), a API, os sistemas e o diretório reais: 106 verificações em 67 s, sem efeito duplicado. A cota gratuita do Gemini é de 20 requisições por dia, e o fluxo completo usa cerca de 12. Detalhes em [docs/pontos-em-aberto.md](docs/pontos-em-aberto.md).
 
 ## Limitações do framework
 
