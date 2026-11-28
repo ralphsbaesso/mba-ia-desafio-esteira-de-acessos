@@ -11,11 +11,13 @@ dependencies = [
     "httpx",
     "google-adk==2.15.1",
     "python-dotenv",
+    "aiosqlite",
 ]
 
 [dependency-groups]
 dev = [
     "pytest",
+    "pytest-asyncio",
 ]
 
 [project.scripts]
@@ -34,3 +36,4 @@ module-name = ["nimbus", "esteira"]
 
 [tool.pytest.ini_options]
 testpaths = ["testes", "tests"]
+asyncio_mode = "auto"
