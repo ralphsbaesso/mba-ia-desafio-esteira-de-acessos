@@ -17,7 +17,7 @@ Garantir que cada acesso é criado ou revogado uma única vez (Garantia 3), mesm
 |---|---|---|
 | E-mail | `POST /email/contas` | `201` e `409` são sucesso. Repetir é seguro. |
 | GitHub | `PUT /github/times/{time}/membros/{email}` | Idempotente por natureza. `200` é sucesso. |
-| Chat | `POST /chat/canais/{canal}/membros` | `POST` sempre com `Idempotency-Key` determinística `"{pedido_id}:{canal}:{email}"`. A repetição devolve `200` com o registro anterior. `201` e `200` são sucesso. |
+| Chat | `POST /chat/canais/{canal}/membros` | Antes, `GET` do canal: se a pessoa já tem registro, não chama (sem a mesma chave, o sistema registraria a chamada como `duplicado`). Senão, `POST` com `Idempotency-Key` determinística `"{pedido_id}:{canal}:{email}"`, que cobre a janela entre a leitura e a escrita. `201` e `200` são sucesso. |
 | Nuvem | `POST /nuvem/papeis` | Sem chave. Antes de **cada** tentativa, `GET /nuvem/papeis?email=`: se o papel já está atribuído, não chama. |
 
 No caso `grava_e_falha` da nuvem: o `POST` grava e responde `504`; o cliente lê as atribuições, encontra o papel e conta a operação como feita (ver "Confirmação depois de erro"). Se a leitura não confirmar, o nó é repetido e o `GET` do início da nova tentativa impede o reenvio de algo que já existe.
@@ -44,7 +44,7 @@ Quando uma escrita responde `5xx` ou estoura o timeout, o cliente lê o estado d
 
 ## Erros e repetição
 
-- Respostas `5xx`, timeout e erro de conexão levantam `SistemaIndisponivel`.
+- Respostas `5xx`, `408`, `429`, timeout, erro de conexão e corpo de resposta fora do formato levantam `SistemaIndisponivel`.
 - Respostas `4xx` inesperadas (ex.: `422`) levantam `ErroDeSistema`, que **não** é repetido.
 - A repetição é feita pelo `RetryConfig` do ADK no nó de cada sistema (specs 05 e 06), restrita a `SistemaIndisponivel`, com espera crescente.
 - Parâmetros: `RetryConfig(max_attempts=8, initial_delay=0.5, backoff_factor=2.0, max_delay=5.0, jitter=0.0, exceptions=[SistemaIndisponivel])`. `max_attempts` inclui a primeira chamada. Cobre com folga os cenários do avaliador (3 falhas seguidas no chat, 2 no e-mail).

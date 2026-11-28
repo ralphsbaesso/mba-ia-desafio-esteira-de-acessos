@@ -12,3 +12,4 @@ Dúvidas, limites conhecidos e decisões tomadas sem confirmação. Servem para 
 | 6 | Renomear nós do grafo deixa órfãos os pedidos que esperam resposta. | Aceito para o escopo | spec 01 |
 | 7 | Texto com palavras de admissão e de desligamento ao mesmo tempo gera pergunta sobre o tipo, mesmo quando um humano entenderia. | Limite conhecido | spec 02 |
 | 8 | Se o processo cair entre o fechamento da pendência e a retomada, o pedido fica em `aguardando_resposta` sem pendência aberta. Reinício durante a execução está fora de escopo no enunciado. | Aceito para o escopo | spec 08 |
+| 9 | Na revogação, se o sistema remove e responde erro e a leitura de confirmação também falha, a repetição encontra o recurso ausente e ele não entra em `acessos.revogados` (o estado do sistema fica correto; a trilha mostra a chamada). As leituras dos sistemas simulados não falham. | Limite conhecido | spec 04 |

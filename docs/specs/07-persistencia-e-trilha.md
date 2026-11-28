@@ -56,8 +56,8 @@ Cada item é gravado no momento em que acontece (commit imediato), para não se 
 | `acessos_calculados` | política aplicada | comuns e sensíveis |
 | `aprovacao_solicitada` | pendência `aprovacao` criada | gestor, acessos sensíveis |
 | `decisao_gestor` | resposta recebida | gestor, `aprovado`, acessos |
-| `chamada_sistema` | cada chamada HTTP aos sistemas | sistema, método, caminho, status, resultado, tentativa |
-| `no_concluido` / `no_falhou` | um nó terminou ou uma tentativa falhou | nome do nó, tentativa, erro quando houver |
+| `chamada_sistema` | cada chamada HTTP aos sistemas | sistema, método, caminho, status, resultado (e o erro, quando falha) |
+| `no_concluido` / `no_falhou` | um nó terminou ou uma tentativa falhou | nome e caminho do nó, tentativa, erro quando houver |
 | `execucao_iniciada` / `execucao_encerrada` | início e fim de cada execução ou retomada do workflow | id da invocação |
 | `pedido_concluido` / `pedido_falhou` | fim | acessos criados e revogados, ou o erro |
 
