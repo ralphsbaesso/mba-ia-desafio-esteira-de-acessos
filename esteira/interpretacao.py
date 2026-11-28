@@ -29,6 +29,14 @@ RADICAIS_DO_TIPO = {
     "admissao": ("admiss", "admit", "contratac", "contratar", "contratam", "onboard"),
     "desligamento": ("deslig", "demiss", "demit", "rescis", "offboard"),
 }
+# Negação ou cancelamento na mensagem que cita o tipo: na dúvida, pergunta. Sem `sem` e sem `revog`,
+# que aparecem em pedidos normais.
+NEGACOES = {"nao", "nunca", "jamais"}
+RADICAIS_DE_CANCELAMENTO = (
+    "cancel", "suspend", "suspens", "desist", "desconsider", "ignor",
+    "revert", "anul", "abort", "adiar", "adiad", "adiam",
+    "esquec", "desfaz", "desfez", "descart", "interromp",
+)
 FORMAS_DO_NIVEL = {
     "junior": {"junior", "juniores", "jr"},
     "pleno": {"pleno", "plena", "plenos", "plenas", "pl"},
@@ -181,9 +189,14 @@ def _tipos_na_mensagem(mensagem: list[str]) -> set[str]:
     }
 
 
+def _nega_ou_cancela(mensagem: list[str]) -> bool:
+    return any(p in NEGACOES or p.startswith(RADICAIS_DE_CANCELAMENTO) for p in mensagem)
+
+
 def _apurar_tipo(mensagens: list[list[str]]) -> str | None:
-    tipos = _tipos_na_mensagem(_mais_recente(mensagens, _tipos_na_mensagem))
-    return tipos.pop() if len(tipos) == 1 else None
+    mensagem = _mais_recente(mensagens, _tipos_na_mensagem)
+    tipos = _tipos_na_mensagem(mensagem)
+    return tipos.pop() if len(tipos) == 1 and not _nega_ou_cancela(mensagem) else None
 
 
 def _palavra_do_catalogo(palavra: str, catalogo: dict[str, Any]) -> bool:
@@ -416,7 +429,7 @@ def montar_pergunta(
     texto_rh: str = "",
 ) -> str:
     if problema.campo == "tipo":
-        return "O pedido é de admissão ou de desligamento?"
+        return "O pedido é de admissão ou de desligamento? Responda só com uma das duas palavras."
     if problema.campo == "pessoa":
         if problema.motivo == "nao_encontrado":
             return (

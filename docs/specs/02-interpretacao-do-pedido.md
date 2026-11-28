@@ -82,7 +82,7 @@ Recebe o `PedidoExtraido` e devolve pedido validado ou a lista de problemas. O m
 
 ### Admissão
 
-1. `tipo`: igual ao único tipo indicado na mensagem considerada. Palavras que indicam admissão começam por `admiss`, `admit`, `contratac`, `contratar`, `contratam` ou `onboard`; desligamento, por `deslig`, `demiss`, `demit`, `rescis` ou `offboard`. Mensagem com os dois tipos é ambígua e gera pergunta.
+1. `tipo`: igual ao único tipo indicado na mensagem considerada. Palavras que indicam admissão começam por `admiss`, `admit`, `contratac`, `contratar`, `contratam` ou `onboard`; desligamento, por `deslig`, `demiss`, `demit`, `rescis` ou `offboard`. Mensagem com os dois tipos é ambígua e gera pergunta. Mensagem considerada que também nega ou cancela não tem tipo e gera pergunta, qualquer que seja o tipo extraído: palavras inteiras `nao`, `nunca`, `jamais`, ou que começam por `cancel`, `suspend`, `suspens`, `desist`, `desconsider`, `ignor`, `revert`, `anul`, `abort`, `adiar`, `adiad`, `adiam`, `esquec`, `desfaz`, `desfez`, `descart` ou `interromp` ("cancelar o desligamento do Marcos Vieira"). Ficam de fora `sem` e `revog`, comuns em pedidos normais. A resposta do RH que cita o tipo sem negação ("É desligamento") passa a ser a mensagem considerada e libera o tipo.
 2. `pessoa`: nome com duas a cinco palavras (sem contar preposições), que aparece como sequência contígua em alguma mensagem do RH, sem atravessar pontuação. A primeira e a última palavra não podem ser preposição (`de`, `da`, `do`, `das`, `dos`, `e`) nem palavra de tipo, e nenhuma palavra pode ser nível, time ou parte de nome de cargo do catálogo.
 3. `time`: confirmado por `consultar_time` (MCP), usando o `id` devolvido, e citado na mensagem considerada. As palavras que fazem parte da menção ao cargo não contam: "engenheira de dados" não cita o time Dados.
 4. `cargo`: corresponde a um item de `listar_cargos`, e as palavras do nome do cargo aparecem em sequência na mensagem considerada. Uma palavra de 3 ou mais letras que é começo do radical conta como abreviação (`eng de software`).
@@ -113,7 +113,7 @@ A cada passagem, o extraído, o validado e os problemas são gravados na trilha 
 
 | Problema | Mensagem |
 |---|---|
-| tipo | `O pedido é de admissão ou de desligamento?` |
+| tipo | `O pedido é de admissão ou de desligamento? Responda só com uma das duas palavras.` |
 | pessoa faltando ou incompleta | `Qual é o nome completo da pessoa?` |
 | time faltando | `Qual é o time do Rodrigo Salles?` |
 | time inexistente | `O time "Jurídico" não existe no diretório. Os times são: Pagamentos, Risco, Plataforma, Dados. Qual é o time do Rodrigo Salles?` |
@@ -145,6 +145,8 @@ Também listados em [pontos em aberto](../pontos-em-aberto.md).
 - Mensagem que cita dois times, cargos ou níveis gera pergunta.
 - "Sr." usado como tratamento conta como nível sênior, se o modelo devolver esse nível.
 - Nome que começa ou termina com palavra de tipo é recusado.
+- Negação ou cancelamento só é conferido na mensagem que cita o tipo. Uma mensagem posterior sem palavra de tipo ("não precisa mais", em resposta a outra pergunta) não anula o tipo; a proteção nesse caso é a instrução do agente, que devolve tipo nulo.
+- Resposta ao tipo com negação ("não, é admissão") gera a mesma pergunta de novo; a resposta só com o tipo ("admissão") passa. Qualquer palavra da lista na mensagem do tipo, mesmo fora de contexto ("não tem time ainda", um nome que comece por um dos radicais), gera pergunta.
 
 ## Critérios de aceite
 
@@ -156,6 +158,7 @@ Também listados em [pontos em aberto](../pontos-em-aberto.md).
 - Pedido com os dois tipos é resolvido pela resposta do RH. Correção de nível ("na verdade é sênior") substitui o valor anterior.
 - "Engenheira de dados" sem time gera pergunta de time, mesmo que o modelo devolva `dados`.
 - `Desligamento do Marcos Vieira, último dia 30/04.` → validado com o e-mail `marcos.vieira@nimbus.dev` vindo do diretório.
+- `cancelar o desligamento do Marcos Vieira` → pergunta do tipo, mesmo que o modelo devolva `desligamento`; nada consultado nem revogado. Resposta `É desligamento` → validado.
 - Testes do `validar` sem Gemini: extração simulada com time, cargo, nível ou pessoa que não estão no texto do RH vira problema.
 - Saída vazia do modelo é repetida; três seguidas terminam em falha com erro explícito.
 - `var/diretorio-consultas.log` registra as consultas.

@@ -12,10 +12,12 @@ from esteira.interpretacao import (
     montar_instrucao,
     montar_pergunta,
     normalizar,
+    palavras,
     radical,
     texto_do_rh,
     transcricao,
     validar,
+    _nega_ou_cancela,
 )
 
 GESTORES = {
@@ -364,7 +366,7 @@ async def test_tipo_ausente_ambiguo_ou_incoerente_vira_problema(diretorio, texto
     assert resultado.problemas[0] == Problema("tipo", "faltando", tipo)
     assert resultado.pedido["tipo"] is None
     assert montar_pergunta(resultado.problemas[0], resultado.pedido, {}) == (
-        "O pedido é de admissão ou de desligamento?"
+        "O pedido é de admissão ou de desligamento? Responda só com uma das duas palavras."
     )
 
 
@@ -501,7 +503,7 @@ def conversa_com(*textos):
     return conversa
 
 
-PERGUNTA_TIPO = "O pedido é de admissão ou de desligamento?"
+PERGUNTA_TIPO = "O pedido é de admissão ou de desligamento? Responda só com uma das duas palavras."
 DESLIGADO = {"tipo": "desligamento", "pessoa": "Marcos Vieira", "time": None, "cargo": None, "nivel": None}
 
 
@@ -895,3 +897,83 @@ async def test_resposta_com_um_nivel_resolve_os_dois_niveis(diretorio):
 
     assert resultado.valido
     assert resultado.pedido["nivel"] == "junior"
+
+
+# --- Negação ou cancelamento junto do tipo -------------------------------------
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "Cancelar o desligamento do Marcos Vieira, ele fica.",
+        "cancelar o desligamento do Marcos Vieira",
+        "Não é para fazer o desligamento do Marcos Vieira.",
+        "Desligamento do Marcos Vieira cancelado.",
+        "Suspender o desligamento do Marcos Vieira.",
+        "Desconsiderem o desligamento do Marcos Vieira.",
+        "Adiar o desligamento do Marcos Vieira.",
+        "Nunca pedimos o desligamento do Marcos Vieira.",
+        "Esquece o desligamento do Marcos Vieira.",
+        "Desfazer o desligamento do Marcos Vieira.",
+        "Descartem o desligamento do Marcos Vieira.",
+        "Interrompam o desligamento do Marcos Vieira.",
+    ],
+)
+async def test_negacao_ou_cancelamento_com_o_tipo_pergunta_o_tipo(diretorio, texto):
+    resultado = await validar({"tipo": "desligamento", "pessoa": "Marcos Vieira"}, iniciar_conversa(texto), diretorio)
+
+    assert resultado.problemas[0] == Problema("tipo", "faltando", "desligamento")
+    assert resultado.pedido["tipo"] is None
+    assert ("consultar_colaborador", "Marcos Vieira") not in diretorio.chamadas
+
+
+async def test_cancelamento_pergunta_e_a_resposta_de_tipo_libera(diretorio):
+    extraido = {"tipo": "desligamento", "pessoa": "Marcos Vieira"}
+    conversa = iniciar_conversa("cancelar o desligamento do Marcos Vieira")
+
+    assert not (await validar(extraido, conversa, diretorio)).valido
+
+    resultado = await validar(extraido, conversa_com("cancelar o desligamento do Marcos Vieira", PERGUNTA_TIPO, "É desligamento"), diretorio)
+
+    assert resultado.valido
+    assert resultado.pedido == DESLIGADO
+
+
+async def test_resposta_com_negacao_e_tipo_pergunta_de_novo(diretorio):
+    conversa = conversa_com("Desligamento da Carla Mendes.", PERGUNTA_TIPO, "Não, é admissão.")
+
+    resultado = await validar(admissao("Carla Mendes", None, None, None), conversa, diretorio)
+
+    assert resultado.problemas[0] == Problema("tipo", "faltando", "admissao")
+    assert resultado.pedido["tipo"] is None
+
+
+async def test_negacao_posterior_sem_tipo_nao_anula_o_tipo(diretorio):
+    """Limite conhecido: só a mensagem que cita o tipo é conferida."""
+    conversa = conversa_com("Desligamento do Marcos.", "Qual é o nome completo da pessoa?", "Marcos Vieira. Não precisa mais.")
+
+    resultado = await validar({"tipo": "desligamento", "pessoa": "Marcos Vieira"}, conversa, diretorio)
+
+    assert resultado.pedido["tipo"] == "desligamento"
+
+
+async def test_cancelamento_anterior_a_resposta_de_tipo_nao_conta(diretorio):
+    conversa = conversa_com("Cancelar o desligamento do Marcos Vieira.", PERGUNTA_TIPO, "desligamento")
+
+    resultado = await validar({"tipo": "desligamento", "pessoa": "Marcos Vieira"}, conversa, diretorio)
+
+    assert resultado.valido
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        CARLA, RODRIGO, BEATRIZ, TIAGO, RENATA,
+        "Desligamento do Marcos Vieira, último dia 30/04.",
+        "Desligamento da Priscila Alencar.",
+        "É do time Jurídico",
+        "É do time de Dados",
+    ],
+)
+def test_textos_do_avaliador_nao_tem_negacao_nem_cancelamento(texto):
+    assert not _nega_ou_cancela(palavras(texto))
