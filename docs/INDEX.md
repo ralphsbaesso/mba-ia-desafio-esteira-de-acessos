@@ -22,19 +22,26 @@
 
 ## Tasks
 
-Cada spec vira pelo menos uma task. As pendentes ficam em [tasks/todo](tasks/todo/) e as concluídas em [tasks/done](tasks/done/).
+Cada spec virou pelo menos uma task. Todas estão concluídas, em [tasks/done](tasks/done/).
 
 | # | Task | Spec |
 |---|---|---|
-| 01 | Fundação do projeto | 01 |
-| 02 | Política de acessos e e-mail | 03 |
-| 03 | Persistência e trilha | 07 |
-| 04 | Clientes dos sistemas e idempotência | 04 |
-| 05 | Interpretação do pedido e diretório | 02 |
-| 06 | Workflow de admissão | 05 |
-| 07 | Workflow de desligamento | 06 |
-| 08 | API HTTP | 08 |
-| 09 | Entrega e validação | 09 |
+| 01 | [Fundação do projeto](tasks/done/01-fundacao-do-projeto.md) | [01](specs/01-visao-geral-e-arquitetura.md) |
+| 02 | [Política de acessos e e-mail](tasks/done/02-politica-e-email.md) | [03](specs/03-politica-de-acessos.md) |
+| 03 | [Persistência e trilha](tasks/done/03-persistencia-e-trilha.md) | [07](specs/07-persistencia-e-trilha.md) |
+| 04 | [Clientes dos sistemas e idempotência](tasks/done/04-clientes-dos-sistemas.md) | [04](specs/04-sistemas-e-idempotencia.md) |
+| 05 | [Interpretação do pedido e diretório](tasks/done/05-interpretacao-do-pedido.md) | [02](specs/02-interpretacao-do-pedido.md) |
+| 06 | [Workflow de admissão](tasks/done/06-workflow-de-admissao.md) | [05](specs/05-workflow-de-admissao.md) |
+| 07 | [Workflow de desligamento](tasks/done/07-workflow-de-desligamento.md) | [06](specs/06-workflow-de-desligamento.md) |
+| 08 | [API HTTP](tasks/done/08-api-http.md) | [08](specs/08-api-http.md) |
+| 09 | [Entrega e validação](tasks/done/09-entrega-e-validacao.md) | [09](specs/09-entrega-e-validacao.md) |
+
+## Entrega
+
+| Documento | Conteúdo |
+|---|---|
+| [README](../README.md) | Arquitetura, garantias no código, como rodar e limitações do framework |
+| [scripts/roteiro_avaliador.py](../scripts/roteiro_avaliador.py) | Roteiro dos passos 1 a 11 do fluxo do avaliador |
 
 ## Acompanhamento
 
