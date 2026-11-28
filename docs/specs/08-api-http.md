@@ -36,7 +36,7 @@ As três rotas de pedido devolvem sempre o mesmo objeto, com os cinco campos:
 Corpo: `{"texto": "..."}`. Cria a sessão, grava `pedido_recebido`, executa o workflow.
 
 - `201` com o objeto.
-- `422` se `texto` faltar ou vier vazio.
+- `422` se `texto` faltar, vier vazio ou passar de 2000 caracteres.
 
 ### `POST /pedidos/{pedido_id}/respostas`
 
@@ -70,6 +70,8 @@ Retoma o workflow respondendo ao `RequestInput` cujo `interrupt_id` é o `penden
 - Se a retomada falhar logo depois de fechar a pendência, o pedido também termina em `falhou` (não fica preso esperando).
 - A resposta ao `RequestInput` é montada com o utilitário do próprio ADK para respostas de pausa.
 - Mensagens de erro em português, no formato `{"erro": "..."}`, inclusive para `422` e `404` (tratadores próprios no lugar do formato padrão do FastAPI).
+- As chamadas são síncronas e podem levar dezenas de segundos (modelo, escritas de cerca de 800 ms e repetições). Se o cliente desistir no meio, a execução é interrompida e o pedido termina em `falhou`.
+- O motivo de um pedido `falhou` fica na trilha (item `pedido_falhou`, com `erro` e `mensagem`).
 - Sem autenticação (fora de escopo).
 - O avaliador abre um pedido por vez: não há controle de concorrência entre pedidos.
 
