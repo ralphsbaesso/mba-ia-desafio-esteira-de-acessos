@@ -6,7 +6,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-MODELO_PADRAO = "gemini-2.5-flash"
+MODELO_PADRAO = "gemini-3.8-flash"
 SISTEMAS_URL_PADRAO = "http://localhost:8100"
 DIRETORIO_URL_PADRAO = "http://localhost:8765/mcp"
 BANCO_PADRAO = "var/esteira.db"

@@ -8,7 +8,7 @@ A esteira recebe pedidos de admissão e de desligamento escritos pelo RH em text
 |---|---|
 | Linguagem | Python 3.12+, projeto gerenciado por uv |
 | Agentes e workflow | Google ADK `2.15.1`, versão exata fixada no `pyproject.toml` |
-| Modelo | Gemini. Padrão `gemini-2.5-flash` (`esteira/config.py`, `MODELO_PADRAO`); troca pela variável `ESTEIRA_MODELO` |
+| Modelo | Gemini. Padrão `gemini-3.8-flash` (`esteira/config.py`, `MODELO_PADRAO`); troca pela variável `ESTEIRA_MODELO` |
 | API | FastAPI + uvicorn em `http://localhost:8000` |
 | Chamadas aos sistemas | httpx assíncrono |
 | Diretório | cliente MCP (streamable HTTP) em `http://localhost:8765/mcp` |
@@ -185,7 +185,7 @@ uv sync
 | Variável | Obrigatória | Padrão | Uso |
 |---|---|---|---|
 | `GOOGLE_API_KEY` | sim | — | chave do Google AI Studio |
-| `ESTEIRA_MODELO` | não | `gemini-2.5-flash` | modelo do agente `interpretar` |
+| `ESTEIRA_MODELO` | não | `gemini-3.8-flash` | modelo do agente `interpretar` |
 | `NIMBUS_SISTEMAS_URL` | não | `http://localhost:8100` | sistemas simulados |
 | `NIMBUS_DIRETORIO_URL` | não | `http://localhost:8765/mcp` | servidor MCP do diretório |
 | `ESTEIRA_BANCO` | não | `var/esteira.db` | banco SQLite de pedidos e trilha |
@@ -256,7 +256,7 @@ As etapas da trilha estão em [docs/specs/07-persistencia-e-trilha.md](docs/spec
 ### Avisos
 
 - As chamadas são síncronas: só devolvem quando o pedido conclui, falha ou para esperando resposta. Podem levar dezenas de segundos (modelo, escritas de cerca de 800 ms, repetições). Use timeout de cliente generoso. Se o cliente desistir no meio, a execução é interrompida e o pedido termina em `falhou`.
-- Cota do Gemini: o plano gratuito tem cota diária baixa por modelo (no projeto usado no desenvolvimento, 20 requisições por dia para o `gemini-2.5-flash`). O fluxo do avaliador chama o modelo uma vez por pedido aberto e uma vez por resposta de dado faltante, mais as repetições. Com a cota esgotada, o agente tenta 3 vezes e o pedido termina em `falhou`, em até alguns minutos. `ESTEIRA_MODELO` troca o modelo.
+- Cota e disponibilidade do Gemini: o plano gratuito tem cota diária baixa por modelo (num dos projetos usados no desenvolvimento, 20 requisições por dia). Chaves novas não têm acesso a modelos antigos: o `gemini-2.5-flash` responde `404` para elas, e o pedido termina em `falhou`. O fluxo do avaliador chama o modelo uma vez por pedido aberto e uma vez por resposta de dado faltante, mais as repetições. Com a cota esgotada, o agente tenta 3 vezes e o pedido termina em `falhou`, em até alguns minutos. `ESTEIRA_MODELO` troca o modelo.
 
 ### Testes
 
@@ -276,7 +276,7 @@ uv run python scripts/roteiro_avaliador.py --subir-api
 
 Com `--subir-api`, o script sobe a API, faz o reinício do passo 7 (Ctrl+C e o mesmo comando de novo) e a derruba no fim (log em `var/roteiro-api.log`). Sem a opção, usa a API já no ar; no passo 7, pede para parar a API, espera a porta 8000 ficar livre, pede para subir de novo e espera a API responder. Para no primeiro passo que falha e sai com código diferente de 0. O roteiro gasta cota do Gemini (ver Avisos).
 
-**Estado da validação:** os passos 1 a 11 passaram numa execução única do roteiro com o Gemini real (`gemini-2.5-flash`), a API, os sistemas e o diretório reais: 106 verificações em 67 s, sem efeito duplicado. A cota gratuita do Gemini é de 20 requisições por dia, e o fluxo completo usa cerca de 12. Detalhes em [docs/pontos-em-aberto.md](docs/pontos-em-aberto.md).
+**Estado da validação:** os passos 1 a 11 passaram numa execução única do roteiro com o Gemini real (`gemini-3.8-flash`), a API, os sistemas e o diretório reais: 106 verificações em 59 s, sem efeito duplicado. A mesma execução já tinha passado com o `gemini-2.5-flash`, o padrão anterior. Detalhes em [docs/pontos-em-aberto.md](docs/pontos-em-aberto.md).
 
 ## Limitações do framework
 

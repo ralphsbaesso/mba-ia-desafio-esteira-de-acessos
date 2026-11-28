@@ -229,7 +229,7 @@ async def test_pendencia_de_aprovacao_sobrevive_ao_reinicio(admin, url_sistemas,
 def config_de_teste(tmp_path) -> Config:
     return Config(
         google_api_key="chave-de-teste",
-        modelo="gemini-2.5-flash",
+        modelo="gemini-3.8-flash",
         sistemas_url="http://127.0.0.1:9",
         diretorio_url="http://127.0.0.1:9/mcp",
         banco=tmp_path / "var" / "esteira.db",

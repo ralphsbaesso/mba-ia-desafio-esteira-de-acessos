@@ -41,7 +41,7 @@ def test_so_a_chave_usa_os_padroes(ambiente_limpo, monkeypatch):
     config = carregar_config(ambiente_limpo / "inexistente.env")
 
     assert config.google_api_key == "chave-de-teste"
-    assert config.modelo == "gemini-2.5-flash"
+    assert config.modelo == "gemini-3.8-flash"
     assert config.sistemas_url == "http://localhost:8100"
     assert config.diretorio_url == "http://localhost:8765/mcp"
     assert config.banco == Path("var/esteira.db")

@@ -10,7 +10,7 @@ Definir a estrutura do projeto, a stack, a configuração e o grafo do workflow.
 |---|---|
 | Linguagem | Python 3.12+, projeto gerenciado por uv |
 | Agentes e workflow | Google ADK série 2, versão exata fixada no `pyproject.toml` (`google-adk==2.15.1`) |
-| Modelo | Gemini, padrão `gemini-2.5-flash`, configurável por variável de ambiente |
+| Modelo | Gemini, padrão `gemini-3.8-flash`, configurável por variável de ambiente |
 | API | FastAPI + uvicorn em `http://localhost:8000` |
 | HTTP para os sistemas | httpx assíncrono |
 | Diretório | cliente MCP (streamable HTTP) em `http://localhost:8765/mcp` |
@@ -50,7 +50,7 @@ Variáveis lidas do `.env` (carregado na inicialização):
 | Variável | Obrigatória | Padrão | Uso |
 |---|---|---|---|
 | `GOOGLE_API_KEY` | sim | — | chave do Google AI Studio |
-| `ESTEIRA_MODELO` | não | `gemini-2.5-flash` | modelo do agente |
+| `ESTEIRA_MODELO` | não | `gemini-3.8-flash` | modelo do agente |
 | `NIMBUS_SISTEMAS_URL` | não | `http://localhost:8100` | sistemas simulados |
 | `NIMBUS_DIRETORIO_URL` | não | `http://localhost:8765/mcp` | servidor MCP do diretório |
 | `ESTEIRA_BANCO` | não | `var/esteira.db` | arquivo SQLite da esteira |

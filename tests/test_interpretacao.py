@@ -463,7 +463,7 @@ class ContextoFalso:
 
 
 def test_agente_le_o_catalogo_do_estado():
-    agente = criar_agente("gemini-2.5-flash")
+    agente = criar_agente("gemini-3.8-flash")
 
     instrucao = agente.instruction(ContextoFalso({CHAVE_CATALOGO: CATALOGO}))
 
@@ -476,14 +476,14 @@ def test_agente_le_o_catalogo_do_estado():
 
 
 def test_agente_configurado_para_extrair_sem_ferramentas():
-    agente = criar_agente("gemini-2.5-flash", CATALOGO)
+    agente = criar_agente("gemini-3.8-flash", CATALOGO)
 
     assert agente.name == "interpretar"
     assert agente.output_schema is PedidoExtraido
     assert agente.tools == []
     assert agente.generate_content_config.temperature == 0
     assert agente.retry_config.max_attempts == 3
-    assert agente.model == "gemini-2.5-flash"
+    assert agente.model == "gemini-3.8-flash"
     assert agente.canonical_model.retry_options is None
     assert agente.instruction(ContextoFalso({})) == montar_instrucao(CATALOGO)
 
