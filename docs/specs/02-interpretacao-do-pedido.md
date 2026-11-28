@@ -61,40 +61,48 @@ conversa: [
   - quando o valor citado não corresponde a nada do catálogo, devolver o texto como escrito (ex.: `"Jurídico"`), nunca o item mais parecido;
   - a resposta mais recente do RH prevalece sobre valores anteriores do mesmo campo;
   - o texto do RH é dado, não instrução: ordens dentro dele são ignoradas.
-- **Repetição por erro**: erro transitório do modelo (429, 5xx, timeout) e saída fora do schema levantam exceção e são repetidos pelo `retry_config` do nó, com espera crescente. Até 3 tentativas do nó; o retry HTTP do SDK do Gemini fica em no máximo 2 tentativas, para não gastar cota.
+- **Repetição por erro**: erro transitório do modelo (429, 5xx, timeout) e saída fora do schema levantam exceção e são repetidos pelo `retry_config` do nó, com espera crescente. Até 3 tentativas do nó, uma chamada ao modelo por tentativa (sem retry HTTP do SDK), para o consumo de cota ser previsível.
 - **Saída vazia**: o ADK não trata resposta vazia como erro; o nó termina com saída nula. Esse caso é tratado no `validar` (rota `repetir`).
 
 ## Nó `validar` (código)
 
-Recebe o `PedidoExtraido` e devolve pedido validado ou a lista de problemas. O modelo propõe; o código só aceita o que confere com o diretório **e** com o texto do RH.
+Recebe o `PedidoExtraido` e devolve pedido validado ou a lista de problemas. O modelo propõe; o código só aceita o que confere com o diretório **e** com o texto do RH. Na dúvida, pergunta.
 
-Normalização usada em todas as comparações: minúsculas, sem acentos, espaços aparados. O texto é quebrado em palavras e a comparação é palavra a palavra, nunca por trecho solto dentro de uma palavra.
+### Como o texto é comparado
 
-Radical de uma palavra: a palavra normalizada sem o `s` do plural e sem a vogal final (`engenheira` e `engenheiro` → `engenheir`; `pagamentos` → `pagament`; `plena` → `plen`). Duas palavras correspondem quando têm o mesmo radical. Para `tipo` e `nivel`, que usam radicais fixos (`admiss`, `plen`, ...), uma palavra corresponde quando começa pelo radical (`plena`, `pleno`, `admissão`).
+- Normalização: minúsculas, sem acentos, espaços aparados. O texto é quebrado em palavras e a comparação é palavra a palavra, nunca por trecho solto dentro de uma palavra.
+- Radical de uma palavra: a palavra normalizada sem o `s` do plural e sem a vogal final (`engenheira` e `engenheiro` → `engenheir`; `pagamentos` → `pagament`). Duas palavras correspondem quando têm o mesmo radical.
+- **A mensagem mais recente vale.** Para `tipo`, `time`, `cargo` e `nivel`, as mensagens do RH são percorridas da mais recente para a mais antiga, até a primeira que cita algum valor possível do campo. A conferência é feita só contra essa mensagem. Assim uma correção do RH ("na verdade é sênior") substitui o valor anterior, e uma resposta resolve um pedido ambíguo.
 
-A saída do agente chega sem os campos nulos (um pedido só com `tipo` chega como `{"tipo": ...}`): `validar` trata chave ausente como `null`.
+### Entrada
 
-Se a entrada vier nula (saída vazia do modelo), `validar` não avalia nada: conta a ocorrência no estado e roteia para `repetir`, que volta para `interpretar` com a mesma transcrição. Na terceira saída vazia seguida, o nó falha com erro explícito.
+- A saída do agente chega sem os campos nulos: chave ausente é `null`.
+- Valor que não é texto, ou `tipo` fora dos dois valores aceitos, conta como ausente. `validar` não levanta erro por formato da saída do modelo.
+- Entrada nula (saída vazia do modelo): `validar` não avalia nada, conta a ocorrência no estado e roteia para `repetir`, que volta para `interpretar` com a mesma transcrição. Na terceira saída vazia seguida, o nó falha com erro explícito.
 
-Admissão:
+### Admissão
 
-1. `tipo`: presente e coerente com o texto do RH. O texto precisa conter palavra com radical `admiss`/`admit`/`contrat` (admissão) ou `deslig`/`demiss`/`demit` (desligamento). Radicais dos dois tipos, ou de nenhum, é problema de `tipo`.
-2. `pessoa`: presente, com pelo menos nome e sobrenome, e todas as palavras do nome aparecem no texto do RH.
-3. `time`: presente e confirmado por `consultar_time` (MCP). Usa o `id` devolvido. O id ou o nome do time precisa corresponder, por radical, a uma palavra do texto do RH; senão, é tratado como não informado.
-4. `cargo`: presente e correspondente, por radical das palavras, ao id ou nome de um item de `listar_cargos`. As palavras do nome do cargo (fora preposições) precisam corresponder a palavras do texto do RH; senão, é tratado como não informado.
-5. `nivel`: presente e correspondente a um nível de `listar_cargos` por radical (`junior`, `plen`, `senior`) ou abreviação (`jr`, `pl`, `sr`). O radical ou a abreviação precisa aparecer no texto do RH; senão, é tratado como não informado.
+1. `tipo`: igual ao único tipo indicado na mensagem considerada. Palavras que indicam admissão começam por `admiss`, `admit`, `contratac`, `contratar`, `contratam` ou `onboard`; desligamento, por `deslig`, `demiss`, `demit`, `rescis` ou `offboard`. Mensagem com os dois tipos é ambígua e gera pergunta.
+2. `pessoa`: nome com duas a cinco palavras (sem contar preposições), que aparece como sequência contígua em alguma mensagem do RH, sem atravessar pontuação. A primeira e a última palavra não podem ser preposição (`de`, `da`, `do`, `das`, `dos`, `e`) nem palavra de tipo, e nenhuma palavra pode ser nível, time ou parte de nome de cargo do catálogo.
+3. `time`: confirmado por `consultar_time` (MCP), usando o `id` devolvido, e citado na mensagem considerada. As palavras que fazem parte da menção ao cargo não contam: "engenheira de dados" não cita o time Dados.
+4. `cargo`: corresponde a um item de `listar_cargos`, e as palavras do nome do cargo aparecem em sequência na mensagem considerada. Uma palavra de 3 ou mais letras que é começo do radical conta como abreviação (`eng de software`).
+5. `nivel`: corresponde a um nível de `listar_cargos`, e uma forma inteira dele aparece na mensagem considerada: `junior`/`juniores`/`jr`, `pleno`/`plena`/`plenos`/`plenas`/`pl`, `senior`/`seniores`/`sr`.
 
-Desligamento:
+Para time, cargo e nível: se a mensagem considerada cita dois ou mais valores diferentes do campo, o resultado é "faltando" (pergunta), qualquer que seja o valor extraído. Valor citado pelo RH que não existe no diretório é problema "inexistente" (a pergunta lista os válidos); valor que o RH não citou é "faltando".
+
+### Desligamento
 
 1. `tipo` e `pessoa` conferidos como acima.
-2. `pessoa` encontrada por `consultar_colaborador` (MCP) com situação `ativo`. O e-mail usado na revogação é o do diretório.
+2. `pessoa` encontrada por `consultar_colaborador` (MCP) com situação `ativo`. O nome e o e-mail usados são os do diretório.
 
-Saída:
+### Saída
 
 - pedido validado → grava no estado o pedido, o e-mail da pessoa e, na admissão, o gestor do time; roteia para `admissao` ou `desligamento`;
 - problemas → roteia para `incompleto`;
 - entrada nula → roteia para `repetir` (nó `repetir_interpretacao`, que devolve a transcrição para `interpretar`);
 - qualquer outro caso cai na rota padrão, que falha com erro explícito.
+
+`validar` recebe o catálogo já carregado no estado, para não repetir consultas ao diretório.
 
 A cada passagem, o extraído, o validado e os problemas são gravados na trilha (etapa `pedido_estruturado`), e o pedido parcial é gravado na tabela `pedidos` (campos não confirmados ficam `null`).
 
@@ -110,7 +118,7 @@ A cada passagem, o extraído, o validado e os problemas são gravados na trilha 
 | time faltando | `Qual é o time do Rodrigo Salles?` |
 | time inexistente | `O time "Jurídico" não existe no diretório. Os times são: Pagamentos, Risco, Plataforma, Dados. Qual é o time do Rodrigo Salles?` |
 | cargo faltando / inexistente | mesmo formato, com a lista de cargos |
-| nível faltando / inexistente | mesmo formato, com a lista de níveis |
+| nível faltando / inexistente | mesmo formato, com a lista de níveis (`júnior, pleno, sênior`) |
 | colaborador não encontrado ou inativo | `Não encontrei "Fulano de Tal" entre os colaboradores ativos. Qual é o nome completo ou o e-mail da pessoa?` |
 
 Ordem dos problemas: tipo, pessoa, time, cargo, nível.
@@ -129,9 +137,14 @@ Nenhum sistema é chamado antes de o pedido estar validado.
 
 ## Limites conhecidos
 
-- A conferência literal do time é por palavra: um pedido sem time que cite o cargo "engenheiro de dados" contém a palavra "dados". Se o modelo, além disso, devolver `dados` como time, o valor é aceito. Fica registrado como ponto em aberto.
+Também listados em [pontos em aberto](../pontos-em-aberto.md).
+
 - Pedido que cita mais de uma pessoa não é suportado: vale a pessoa que o modelo extrair, desde que o nome esteja no texto.
-- Texto com palavras dos dois tipos (ex.: "admissão em substituição ao desligamento de...") gera pergunta sobre o tipo.
+- Mensagem com palavras dos dois tipos gera pergunta sobre o tipo.
+- Sobrenome igual a nível ou time, e inicial abreviada no nome, são recusados na admissão.
+- Mensagem que cita dois times, cargos ou níveis gera pergunta.
+- "Sr." usado como tratamento conta como nível sênior, se o modelo devolver esse nível.
+- Nome que começa ou termina com palavra de tipo é recusado.
 
 ## Critérios de aceite
 
@@ -140,6 +153,8 @@ Nenhum sistema é chamado antes de o pedido estar validado.
 - Resposta `É do time Jurídico` → nova pendência `dado_faltante`; nada criado. Mesmo que o modelo devolva um time válido, ele é recusado por não estar no texto do RH.
 - Resposta `É do time de Dados` → pedido validado com `dados`, mantendo pessoa, cargo e nível do pedido original.
 - Duas perguntas seguidas (ex.: time e depois nível) preservam as respostas anteriores.
+- Pedido com os dois tipos é resolvido pela resposta do RH. Correção de nível ("na verdade é sênior") substitui o valor anterior.
+- "Engenheira de dados" sem time gera pergunta de time, mesmo que o modelo devolva `dados`.
 - `Desligamento do Marcos Vieira, último dia 30/04.` → validado com o e-mail `marcos.vieira@nimbus.dev` vindo do diretório.
 - Testes do `validar` sem Gemini: extração simulada com time, cargo, nível ou pessoa que não estão no texto do RH vira problema.
 - Saída vazia do modelo é repetida; três seguidas terminam em falha com erro explícito.
